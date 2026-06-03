@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>SignBridge — AI Sign Language Translator</title>
+    <meta name="description" content="Real-time AI-powered sign language translator. Converts ASL hand signs to text and speech, and speech back to sign animations. Bridging communication for the hearing-impaired." />
+    <meta name="keywords" content="sign language, ASL, AI translator, MediaPipe, accessibility, hearing impaired" />
+
+    <!-- Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+    <!-- MediaPipe CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+
+    <link rel="stylesheet" href="css/styles.css" />
+</head>
+
+<body>
+
+    <!-- Animated background orbs -->
+    <div class="bg-orbs" aria-hidden="true">
+        <div class="orb orb-1"></div>
+        <div class="orb orb-2"></div>
+        <div class="orb orb-3"></div>
+        <div class="orb orb-4"></div>
+        <div class="grid-overlay"></div>
+    </div>
+
+    <!-- ===== HEADER ===== -->
+    <header class="header" role="banner">
+        <div class="header-logo">
+            <div class="logo-icon" aria-hidden="true">🤟</div>
+            <div class="logo-text">
+                <span class="logo-name">SIGN-TRANSLATOR</span>
+                <span class="logo-tag">AI Sign Language Translator</span>
+            </div>
+        </div>
+
+        <nav class="mode-toggle" role="tablist" aria-label="Translation mode">
+            <button class="mode-btn active" id="btn-sign-to-text" role="tab" aria-selected="true" aria-controls="panel-sign-to-text">
+                <span class="mode-icon" aria-hidden="true">👋</span>
+                <span>Sign → Text</span>
+            </button>
+            <button class="mode-btn" id="btn-speech-to-sign" role="tab" aria-selected="false" aria-controls="panel-speech-to-sign">
+                <span class="mode-icon" aria-hidden="true">🎤</span>
+                <span>Speech → Sign</span>
+            </button>
+        </nav>
+
+        <div class="header-actions">
+            <button class="icon-btn" id="btn-help" aria-label="Help" title="How to use">❓</button>
+            <button class="icon-btn" id="btn-settings" aria-label="Settings" title="Settings">⚙️</button>
+        </div>
+    </header>
+
+    <!-- ===== MAIN ===== -->
+    <main class="main-content" role="main">
+
+        <!-- ── MODE 1: Sign → Text ── -->
+        <section class="mode-panel active" id="panel-sign-to-text" role="tabpanel" aria-labelledby="btn-sign-to-text">
+            <div class="split-layout">
+
+                <!-- Camera panel -->
+                <div class="camera-panel glass-card">
+                    <div class="panel-header">
+                        <h2>Camera Feed</h2>
+                        <div class="status-row">
+                            <span class="status-dot" id="camera-status-dot" title="Camera status"></span>
+                            <span class="status-label" id="camera-status-text">Initializing…</span>
+                        </div>
+                        <div class="fps-badge" id="fps-counter">-- FPS</div>
+                    </div>
+
+                    <div class="camera-container" id="camera-container">
+                        <video id="input-video" autoplay muted playsinline aria-label="Camera input"></video>
+                        <canvas id="output-canvas" aria-label="Hand tracking overlay"></canvas>
+
+                        <div class="camera-overlay" id="camera-overlay">
+                            <div class="overlay-spinner"></div>
+                            <p>Starting camera…</p>
+                            <p class="overlay-sub">Please allow camera access when prompted</p>
+                        </div>
+
+                        <div class="hand-badge" id="hand-badge" aria-live="polite">No hands detected</div>
+                    </div>
+
+                    <div class="camera-controls">
+                        <button class="ctrl-btn" id="btn-pause-camera" aria-label="Pause camera">
+                            <span aria-hidden="true">⏸</span> Pause
+                        </button>
+                        <button class="ctrl-btn" id="btn-flip-camera" aria-label="Flip camera">
+                            <span aria-hidden="true">🔄</span> Flip
+                        </button>
+                        <button class="ctrl-btn active-ctrl" id="btn-toggle-skeleton" aria-pressed="true" aria-label="Toggle skeleton overlay">
+                            <span aria-hidden="true">🦴</span> Skeleton
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Output column -->
+                <div class="output-col">
+
+                    <!-- Detected Sign Card -->
+                    <div class="detection-card glass-card">
+                        <div class="panel-header">
+                            <h2>Detected Sign</h2>
+                            <div class="pulse-dot" id="detection-pulse" aria-hidden="true"></div>
+                        </div>
+
+                        <div class="detected-sign" aria-live="polite" aria-atomic="true">
+                            <div class="sign-letter-display" id="sign-letter">?</div>
+                            <div class="sign-word-display" id="sign-word">Show a hand sign…</div>
+                        </div>
+
+                        <div class="confidence-block">
+                            <div class="conf-row">
+                                <span class="conf-label">Confidence</span>
+                                <span class="conf-pct" id="confidence-percent">0%</span>
+                            </div>
+                            <div class="conf-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100" aria-label="Detection confidence">
+                                <div class="conf-fill" id="confidence-fill"></div>
+                            </div>
+                        </div>
+
+                        <div class="stats-grid">
+                            <div class="stat-item">
+                                <span class="stat-label">Fingers Up</span>
+                                <span class="stat-value" id="stat-fingers">—</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Hand</span>
+                                <span class="stat-value" id="stat-hand">—</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Hold Time</span>
+                                <span class="stat-value" id="stat-hold">0.0s</span>
+                            </div>
+                            <div class="stat-item">
+                                <span class="stat-label">Stability</span>
+                                <span class="stat-value" id="stat-stability">—</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Sentence Builder Card -->
+                    <div class="sentence-card glass-card">
+                        <div class="panel-header">
+                            <h2>Sentence Builder</h2>
+                            <div class="sentence-btns">
+                                <button class="pill-btn primary" id="btn-speak" aria-label="Speak sentence">🔊 Speak</button>
+                                <button class="pill-btn" id="btn-backspace" aria-label="Delete last character">⌫</button>
+                                <button class="pill-btn danger" id="btn-clear-sentence" aria-label="Clear sentence">🗑</button>
+                            </div>
+                        </div>
+
+                        <div class="sentence-display" id="sentence-display" aria-live="polite" aria-label="Built sentence">
+                            <span class="placeholder">Hold a sign for ~1s to add letters…</span>
+                        </div>
+
+                        <div class="letter-buffer-row">
+                            <span class="buffer-label">Current:</span>
+                            <span class="buffer-letters" id="letter-buffer" aria-live="polite">—</span>
+                        </div>
+                    </div>
+
+                    <!-- ASL Reference (collapsible) -->
+                    <div class="reference-card glass-card">
+                        <div class="panel-header collapsible" id="ref-toggle" role="button" tabindex="0" aria-expanded="false" aria-controls="alphabet-grid">
+                            <h2>ASL Alphabet Reference</h2>
+                            <span class="collapse-arrow" aria-hidden="true">▾</span>
+                        </div>
+                        <div class="alphabet-grid collapsed" id="alphabet-grid" role="list" aria-label="ASL alphabet reference"></div>
+                    </div>
+
+                </div>
+                <!-- /output-col -->
+            </div>
+            <!-- /split-layout -->
+        </section>
+
+        <!-- ── MODE 2: Speech → Sign ── -->
+        <section class="mode-panel" id="panel-speech-to-sign" role="tabpanel" aria-labelledby="btn-speech-to-sign">
+            <div class="speech-layout">
+
+                <!-- Speech Input Card -->
+                <div class="speech-input-card glass-card">
+                    <div class="panel-header">
+                        <h2>Speech Input</h2>
+                    </div>
+
+                    <div class="mic-area">
+                        <button class="mic-btn" id="btn-mic" aria-label="Start speech recognition" aria-pressed="false">
+                            <span class="mic-icon" aria-hidden="true">🎤</span>
+                            <span class="mic-ripple"></span>
+                            <span class="mic-ripple delay-1"></span>
+                        </button>
+                        <p class="mic-hint" id="mic-hint">Tap to speak</p>
+                    </div>
+
+                    <div class="speech-text-box" id="speech-text-display" aria-live="polite" aria-label="Recognized speech">
+                        <span class="placeholder">Your speech will appear here…</span>
+                    </div>
+
+                    <div class="or-divider"><span>or</span></div>
+
+                    <div class="type-area">
+                        <input type="text" id="text-input-field" placeholder="Type text to convert to sign language…" class="text-input" aria-label="Type text to convert" autocomplete="off" />
+                        <button class="ctrl-btn primary" id="btn-convert-text" aria-label="Convert text to sign">Convert →</button>
+                    </div>
+                </div>
+
+                <!-- Sign Animation Card -->
+                <div class="animation-card glass-card">
+                    <div class="panel-header">
+                        <h2>Sign Animation</h2>
+                        <div class="anim-controls">
+                            <button class="pill-btn" id="btn-anim-prev" aria-label="Previous sign">⏮</button>
+                            <button class="pill-btn primary" id="btn-anim-play" aria-label="Play/Pause animation">▶ Play</button>
+                            <button class="pill-btn" id="btn-anim-next" aria-label="Next sign">⏭</button>
+                        </div>
+                    </div>
+
+                    <div class="anim-canvas-wrap">
+                        <canvas id="sign-canvas" aria-label="Sign language animation"></canvas>
+                        <div class="anim-letter-badge" id="anim-letter-display" aria-live="polite">—</div>
+                    </div>
+
+                    <div class="anim-word-strip" id="anim-word-strip" aria-label="Words to sign" role="list"></div>
+
+                    <div class="anim-progress-bar-wrap">
+                        <div class="anim-progress-track">
+                            <div class="anim-progress-fill" id="anim-progress-fill" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100"></div>
+                        </div>
+                    </div>
+
+                    <div class="speed-row">
+                        <span class="speed-label">Speed:</span>
+                        <input type="range" id="anim-speed" min="0.5" max="3" step="0.5" value="1" class="sb-slider" aria-label="Animation speed" />
+                        <span class="speed-val" id="anim-speed-val">1×</span>
+                    </div>
+                </div>
+
+            </div>
+            <!-- /speech-layout -->
+        </section>
+
+        <!-- ── History Panel ── -->
+        <section class="history-panel glass-card" aria-label="Session history">
+            <div class="panel-header">
+                <h2>📋 Session History</h2>
+                <button class="pill-btn danger" id="btn-clear-history" aria-label="Clear all history">Clear All</button>
+            </div>
+            <div class="history-list" id="history-list" role="log" aria-live="polite" aria-label="Translation history">
+                <div class="history-empty" aria-label="No history">No translations yet — start signing or speaking! 🤟</div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- ===== SETTINGS DRAWER ===== -->
+    <div class="drawer-overlay hidden" id="drawer-overlay" aria-hidden="true"></div>
+    <aside class="settings-drawer hidden" id="settings-drawer" role="dialog" aria-modal="true" aria-label="Settings">
+        <div class="drawer-header">
+            <h2>⚙️ Settings</h2>
+            <button class="icon-btn" id="btn-close-settings" aria-label="Close settings">✕</button>
+        </div>
+        <div class="drawer-body">
+
+            <div class="settings-group">
+                <h3>🔊 Voice & Speech</h3>
+                <label class="setting-row">
+                    <span>Voice</span>
+                    <select id="voice-select" class="sb-select" aria-label="TTS voice"></select>
+                </label>
+                <label class="setting-row">
+                    <span>Rate <span class="setting-val" id="rate-val">1×</span></span>
+                    <input type="range" id="speech-rate" min="0.5" max="2" step="0.1" value="1" class="sb-slider" aria-label="Speech rate" />
+                </label>
+                <label class="setting-row">
+                    <span>Pitch <span class="setting-val" id="pitch-val">1.0</span></span>
+                    <input type="range" id="speech-pitch" min="0.5" max="2" step="0.1" value="1" class="sb-slider" aria-label="Speech pitch" />
+                </label>
+            </div>
+
+            <div class="settings-group">
+                <h3>🎯 Detection</h3>
+                <label class="setting-row">
+                    <span>Hold Time <span class="setting-val" id="hold-val">1.0s</span></span>
+                    <input type="range" id="hold-time-input" min="0.3" max="3" step="0.1" value="1.0" class="sb-slider" aria-label="Hold time" />
+                </label>
+                <label class="setting-row">
+                    <span>Min Confidence <span class="setting-val" id="conf-val">70%</span></span>
+                    <input type="range" id="min-conf-input" min="40" max="95" step="5" value="70" class="sb-slider" aria-label="Minimum confidence" />
+                </label>
+                <div class="setting-row toggle-row">
+                    <span>Show Skeleton</span>
+                    <label class="sb-toggle" aria-label="Show skeleton overlay">
+                        <input type="checkbox" id="toggle-skeleton" checked />
+                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                    </label>
+                </div>
+                <div class="setting-row toggle-row">
+                    <span>Auto-speak sentences</span>
+                    <label class="sb-toggle" aria-label="Auto-speak completed sentences">
+                        <input type="checkbox" id="toggle-autospeak" />
+                        <span class="toggle-track"><span class="toggle-thumb"></span></span>
+                    </label>
+                </div>
+            </div>
+
+            <div class="settings-group">
+                <h3>🌐 Language</h3>
+                <label class="setting-row">
+                    <span>Sign Language</span>
+                    <select id="lang-select" class="sb-select" aria-label="Sign language">
+                        <option value="ASL">ASL (American)</option>
+                        <option value="BSL" disabled>BSL — Coming Soon</option>
+                        <option value="ISL" disabled>ISL (Indian) — Coming Soon</option>
+                    </select>
+                </label>
+            </div>
+
+        </div>
+    </aside>
+
+    <!-- ===== HELP MODAL ===== -->
+    <div class="modal-overlay hidden" id="help-overlay" role="dialog" aria-modal="true" aria-label="Help">
+        <div class="modal glass-card" id="help-modal">
+            <div class="modal-header">
+                <h2>🤟 How to Use SignBridge</h2>
+                <button class="icon-btn" id="btn-close-help" aria-label="Close help">✕</button>
+            </div>
+            <div class="modal-body">
+                <div class="help-block">
+                    <h3>👋 Sign → Text Mode</h3>
+                    <ul>
+                        <li>Allow camera access when prompted</li>
+                        <li>Hold your hand clearly in front of the camera</li>
+                        <li>Show ASL hand signs — hold each for ~1 second</li>
+                        <li>Open palm (✋) inserts a space between words</li>
+                        <li>Click 🔊 Speak to hear the built sentence</li>
+                    </ul>
+                </div>
+                <div class="help-block">
+                    <h3>🎤 Speech → Sign Mode</h3>
+                    <ul>
+                        <li>Click the microphone button and speak in English</li>
+                        <li>Recognized words will animate as ASL signs</li>
+                        <li>Or type text directly and click Convert</li>
+                        <li>Use ⏮ ▶ ⏭ to step through signs manually</li>
+                    </ul>
+                </div>
+                <div class="help-block">
+                    <h3>⌨️ Supported Signs</h3>
+                    <p><strong>Letters:</strong> A–Z (ASL alphabet)</p>
+                    <p><strong>Special:</strong> HELLO (open palm), SPACE (held palm), YES, NO, THANK YOU, PLEASE, HELP, WATER, MORE, STOP</p>
+                </div>
+                <div class="help-block">
+                    <h3>💡 Tips for Best Results</h3>
+                    <ul>
+                        <li>Good lighting helps detection accuracy</li>
+                        <li>Keep hand ~30–60cm from camera</li>
+                        <li>Use a plain, non-busy background</li>
+                        <li>Adjust Hold Time in Settings for comfort</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast notifications -->
+    <div id="toast-container" aria-live="assertive" aria-atomic="true"></div>
+
+    <!-- JS (non-module for file:// compatibility) -->
+    <script src="js/gestureClassifier.js"></script>
+    <script src="js/sentenceBuilder.js"></script>
+    <script src="js/speechOutput.js"></script>
+    <script src="js/signAnimator.js"></script>
+    <script src="js/ui.js"></script>
+    <script src="js/handTracker.js"></script>
+    <script src="js/app.js"></script>
+
+</body>
+
+</html>
